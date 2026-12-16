@@ -217,6 +217,14 @@ class SerialController:
             self.connected = True
             log.info("controller connected on %s", self._port_name)
 
+    @staticmethod
+    def _drain(port: Any) -> None:
+        """Worker thread: discard input until one read timeout passes in silence."""
+        deadline = time.monotonic() + DRAIN_MAX_S
+        while time.monotonic() < deadline:
+            if not port.readline(READ_SIZE):
+                break
+
     def _open(self) -> Any:
         """Worker thread: open the port and discard boot output."""
         port = self._factory(
@@ -230,10 +238,11 @@ class SerialController:
             if self._closing:  # close() ran while this thread was opening
                 raise ControllerError("controller closed")
             port.reset_input_buffer()
-            deadline = time.monotonic() + DRAIN_MAX_S
-            while time.monotonic() < deadline:  # until one read timeout passes in silence
-                if not port.readline(READ_SIZE):
-                    break
+            self._drain(port)
+            # end any half line the board still holds (from a host that stopped mid-command),
+            # so the first PING arrives on a clean line; its reply (ERR empty) is drained too
+            port.write(b"\n")
+            self._drain(port)
             if self._closing:  # ... or while it was draining
                 raise ControllerError("controller closed")
         except BaseException:

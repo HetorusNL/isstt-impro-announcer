@@ -39,6 +39,7 @@ class FakePort:
         self.open_delay = 0.0  # seconds an open takes
         self.read_sizes: set[int] = set()
         self.rests: dict[int, int] = {}
+        self.blank_lines = 0  # empty lines written: the line clear before the first PING
 
     # factory
     def open(self, port: str, **kwargs) -> "FakePort":
@@ -55,6 +56,11 @@ class FakePort:
         assert self.is_open
         line = data.decode().strip()
         with self.lock:
+            if not line:  # like the firmware: an empty line gets ERR empty
+                self.blank_lines += 1
+                if not self.silent:
+                    self.out.append((time.monotonic(), b"ERR empty\n"))
+                return len(data)
             self.written.append(line)
             if not self.silent:
                 self._answer(line)
@@ -140,6 +146,19 @@ async def wait_for(cond, timeout: float = 2.0) -> None:
     while not cond():
         assert time.monotonic() < deadline, "condition not reached"
         await asyncio.sleep(0.005)
+
+
+async def test_connect_clears_the_line_before_the_first_ping(port: FakePort) -> None:
+    # a half line left on the board from an earlier host would turn PING into garbage: one
+    # empty line ends it, and its ERR empty reply is drained, so PING gets its own OK PONG
+    ctrl = make(port)
+    await ctrl.connect()
+    try:
+        assert ctrl.connected
+        assert port.blank_lines == 1
+        assert port.commands()[0] == "PING"
+    finally:
+        await ctrl.close()
 
 
 async def test_connect_sends_rest_for_each_actuator(port: FakePort) -> None:
