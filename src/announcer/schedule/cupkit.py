@@ -25,7 +25,9 @@ def _text(node: LexborNode | None) -> str:
 
 def _parse_line(li: LexborNode, start: datetime, round_name: str) -> Match | None:
     where = _text(li.css_first('span[class*="where"]'))
-    sides = [_text(s) for s in li.css('span[class*="side"]')]
+    # a side is a <span> while its team is still a placeholder ("1st of poule A"), and an <a>
+    # to the team's standings once the team is known
+    sides = [_text(s) for s in li.css('[class*="__side"]')]
     if not where or len(sides) != 2:
         log.warning("skipping unparseable match line: %r", _text(li))
         return None

@@ -81,6 +81,28 @@ def test_malformed_line_is_logged_and_skipped(caplog):
     assert any("Field 2" in r.getMessage() for r in caplog.records)
 
 
+def test_known_teams_are_links():
+    # once the teams are known, the sides and the referee are links to their standings
+    html = (
+        '<section><h2 class="x__roundName">Round 1</h2><div class="x__time">'
+        '<h3 class="x__moment">19 December 2026 at 09:00</h3><ul>'
+        '<li class="x__line x__refereed"><span class="x__where">SC1, Field 1 · Poule A</span>'
+        '<span class="x__teams"><a class="x__side" href="/t/1">Team One</a> '
+        '<span><span class="x__versus">v</span> <a class="x__side" href="/t/2">Team Two</a>'
+        '</span></span><span class="x__referee">Referee: <a href="/t/3">Team Three</a></span>'
+        '<span class="x__unplayed">To be played</span></li>'
+        "</ul></div></section>"
+    )
+    (m,) = parse_matches_html(html, TZ)
+    assert (m.hall, m.field, m.home, m.away, m.referee) == (
+        "SC1",
+        "Field 1",
+        "Team One",
+        "Team Two",
+        "Team Three",
+    )
+
+
 def _block(moment: str, field: str = "Field 1") -> str:
     return (
         f'<div class="x__time"><h3 class="x__moment">{moment}</h3><ul>'
