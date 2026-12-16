@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from nicegui import app, ui
 
-from announcer.audio.player import SoundPlayer
+from announcer.audio.player import SoundPlayer, list_outputs
 from announcer.config import (
     ENGLISH_VOICES,
     JA_SUFFIX,
@@ -155,6 +155,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
         clock = ui.label().classes("text-7xl font-mono")
         with ui.row().classes("items-center gap-6"):
             ctrl = ui.label().classes("text-lg")
+            audio_warn = ui.label().classes("text-lg bg-orange-600 text-white px-2 rounded")
             talk = ui.label("TALKING").classes("text-lg bg-red-600 text-white px-2 rounded")
             away = ui.label().classes("text-lg bg-orange-600 text-white px-2 rounded")
             event = ui.label().classes("text-lg")
@@ -212,6 +213,9 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             now = rt.clock.now()
             clock.text = f"{now:%a %H:%M:%S}"
             ctrl.text = "controller connected" if rt.ctrl.connected else "CONTROLLER DISCONNECTED"
+            missing = rt.player.missing if isinstance(rt.player, SoundPlayer) else None
+            audio_warn.text = f"AUDIO DEVICE NOT FOUND: {missing} (playing on the default)"
+            audio_warn.visible = missing is not None
             talk.visible = engine.talking
             away.visible = bool(cal.away)
             away.text = "CALIBRATION: off rest: " + ", ".join(
@@ -481,7 +485,8 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 if refusal is not None:
                     ui.notify(refusal, type="warning")
                     return
-                player = SoundPlayer(None, engine.cfg.audio.volume)  # laptop speakers
+                # the app's own output, like the announcements
+                player = SoundPlayer(engine.cfg.audio.device, engine.cfg.audio.volume)
                 await view.play_preview(tts, player, parts, tts_cfg.pause_seconds)
             except Exception as e:
                 ui.notify(f"preview failed: {e!r}", type="negative", multi_line=True)
@@ -516,6 +521,28 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 max=MAX_PAUSE_S,
                 step=0.1,
             ).classes("w-72")
+        ui.label("Audio output").classes("text-xl font-bold")
+
+        def device_options() -> dict[str, str]:
+            names = list_outputs()  # empty when PipeWire cannot be asked: keep the configured
+            options = {"": view.DEFAULT_OUTPUT} | {n: n for n in names}
+            if cfg.audio.device and cfg.audio.device not in options:
+                options[cfg.audio.device] = f"{cfg.audio.device} (not found now)"
+            return options
+
+        with ui.row().classes("items-center gap-4"):
+            device = ui.select(
+                device_options(), value=cfg.audio.device or "", label="Announcements play on"
+            ).classes("w-[32rem]")
+
+            def rescan() -> None:
+                device.set_options(device_options(), value=device.value)
+
+            ui.button("Rescan devices", on_click=rescan)
+        ui.label(
+            "Every sound the announcer makes plays here, the previews too. The rest of the "
+            "laptop keeps its own default output. Save to apply."
+        ).classes("text-sm")
         ui.label("Halls to announce in").classes("text-xl font-bold")
         halls = _hall_boxes(cfg, cfg.announce.halls)
         poll = ui.number("poll interval (s)", value=cfg.schedule.poll_seconds, min=10, step=10)
@@ -536,6 +563,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             for key, box in texts.items():
                 c.messages[key] = box.value or ""
             c.tts = edited_tts()
+            c.audio.device = device.value or None
             c.announce.halls = halls()
             c.schedule.poll_seconds = int(view.number(poll.value, "poll interval"))
             c.schedule.round_minutes = {

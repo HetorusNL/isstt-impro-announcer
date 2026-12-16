@@ -502,6 +502,7 @@ async def test_sound_player_cancel_stops_device_off_the_event_loop(
 ) -> None:
     device = FakeSoundDevice()
     monkeypatch.setitem(sys.modules, "sounddevice", device)
+    monkeypatch.setattr("announcer.audio.player.shutil.which", lambda _: None)  # no pw-play
     loop_thread = threading.current_thread()
     stop_thread: list[threading.Thread] = []
     orig_stop = device.stop

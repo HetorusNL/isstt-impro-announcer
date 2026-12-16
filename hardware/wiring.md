@@ -83,7 +83,11 @@ Servos connect to the rail through the 30 cm extension leads. Their wires have o
 
 ## Speaker
 
-There is no USB sound card. The Earson ER-151 takes audio from the laptop's 3.5 mm jack, and its USB power from a separate wall charger, because its battery lasts about 5 hours. Don't power it from the laptop or from the servo rail. Listen for hum, and check that it does not power off by itself in AUX mode.
+The Earson ER-151 takes audio from the laptop's own 3.5 mm jack, and its USB power from a separate wall charger, because its battery lasts about 5 hours. Don't power it from the laptop or from the servo rail. Listen for hum, and check that it does not power off by itself in AUX mode.
+
+The laptop jack beats a USB-C audio adapter: tested 2026-12-16, the Samsung adapter was quieter and hissed at any volume. The jack is louder, has more bass and much less hiss. The little hiss left comes from the laptop charger (a ground loop): it goes away on battery. If it bothers you on the day, a ground loop isolator in the 3.5 mm cable removes it.
+
+In the GUI, **Settings → Audio output** chooses where the announcer plays: leave it on **System default** for the jack. The jack and the laptop speakers are one output, so other laptop sounds would reach the PA too: on the day, close other apps (Spotify, browser) and turn off notification sounds, or switch on Do Not Disturb. A separate USB sound card would keep them apart, if a good one turns up later: choose it in the same dropdown.
 
 ## Pre-power checklist
 

@@ -55,6 +55,7 @@ pause_seconds = 0.5         # between the Japanese and the English part
 
 [audio]
 volume = 1.0
+# device = "USB-C Audio Analog Stereo"  # an output by the name PipeWire shows (Settings → Audio output); unset = system default
 
 [schedule]
 kind = "cupkit"

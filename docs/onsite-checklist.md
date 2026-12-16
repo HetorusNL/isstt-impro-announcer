@@ -129,6 +129,7 @@ The schedule is not fixed: it changes as teams register. There is no expected ma
 - [ ] **Lid-close test.** With the announcer running, close the lid for a minute and open it again. PASS: the laptop did not sleep, and the Dashboard clock and "controller connected" are still live.
 - [ ] **Clock.** `timedatectl`. PASS: `System clock synchronized: yes` and `Time zone: Europe/Amsterdam`. Compare the Dashboard clock with your phone. The schedule runs on this clock (spec 5.6). No venue internet: compare with your phone and set it by hand.
 - [ ] Mains is connected.
+- [ ] **No other sounds on the PA.** Spotify, the browser and other apps are closed, and notification sounds are off (or Do Not Disturb is on): the announcer plays on the laptop's jack, which is the system default output, so any laptop sound would reach the PA. Settings → Audio output is on System default.
 
 ## 7. Speaker auto power-off (AUX)
 

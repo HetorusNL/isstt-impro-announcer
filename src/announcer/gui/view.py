@@ -25,6 +25,7 @@ REPLAYABLE = ("skipped", "missed", "failed")
 TEST_PHRASE = "This is a test announcement."
 TEST_PHRASE_JA = "これはテストのアナウンスです。"
 KIND_LABELS = {"match_start": "start", "match_end": "end", "manual_text": "manual"}
+DEFAULT_OUTPUT = "System default (whatever the laptop uses)"
 PREVIEW_GUARD_S = 30.0  # no preview this close before a session: it would share the audio device
 QUEUED_TEXT_SHOWN = 60
 
@@ -208,8 +209,9 @@ async def apply_config(
     except Exception as e:
         log.exception("reload_config failed")
         return f"saved, but applying it failed: {e!r}"
-    if isinstance(player, SoundPlayer):  # the engine does not own the player volume
+    if isinstance(player, SoundPlayer):  # the engine does not own the player
         player.volume = cfg.audio.volume
+        player.device = cfg.audio.device
     return None
 
 
