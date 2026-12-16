@@ -82,6 +82,7 @@ def serve(rt: Runtime, host: str, port: int) -> None:
         port=port,
         title="ISSTT IMPRO announcer",
         reload=False,
+        dark=True,  # dark theme throughout
         show=False,
         show_welcome_message=False,
     )
@@ -96,6 +97,14 @@ def _notify_error(message: str | None, ok: str) -> None:
 
 def _header(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
     """Top bar on every page: navigation, run state, Pause/Resume and EMERGENCY STOP."""
+    # dark theme, toned down: a dimmer background and text, and a muted blue for the top bar
+    # and the buttons. The red EMERGENCY STOP and the status colours keep their full colour.
+    ui.colors(primary="#3d5a80")
+    ui.add_css(
+        "body.body--dark { background: #15171a; color: #c4c7cc; }"
+        ".body--dark .q-header { background: #232a33 !important; color: #c4c7cc; }"
+        ".body--dark .q-card { background: #1e2126; }"
+    )
     with ui.header().classes("items-center"):
         ui.label("IMPRO announcer").classes("text-lg font-bold")
         for path, name in PAGES:
@@ -216,7 +225,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                             )
                         prefix = engine.cfg.schedule.allstar_prefix
                         for line in view.allstar_lines(s, prefix):
-                            ui.label(line).classes("font-mono text-sm pl-6 text-purple-700")
+                            ui.label(line).classes("font-mono text-sm pl-6 text-purple-300")
                 with ui.column():
                     ui.label("History (newest first)").classes("text-xl font-bold")
                     for row in view.history_rows(engine.history)[:HISTORY_SHOWN]:
@@ -337,7 +346,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
         ui.label(
             "Calibration only: these move servos directly, outside the scheduler. "
             "Not while a session or talk is running."
-        ).classes("bg-orange-200 p-2")
+        ).classes("bg-orange-200 text-black p-2")
 
         def refused() -> None:
             ui.notify("desk busy (session or talk running)", type="warning")
@@ -408,7 +417,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 "Release all (servos to rest)",
                 on_click=partial(act, cal.release_all, "release_all"),
             )
-            cal_error = ui.label().classes("text-red-700")
+            cal_error = ui.label().classes("text-red-400")
         ui.timer(REFRESH_S, lambda: cal_error.set_text(cal.error or ""))
 
         ann = cfg.announce
