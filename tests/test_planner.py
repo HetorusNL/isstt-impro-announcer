@@ -96,3 +96,47 @@ def test_session_start_at_is_due_minus_lead():
     assert s.start_at == anns[0].due - timedelta(seconds=5)
     assert s.halls == ("SC1",)
 
+
+
+# ALLSTAR notice: in the end announcement before an ALLSTAR match
+
+
+def _at(h: int, m: int) -> datetime:
+    return datetime(2026, 12, 19, h, m, tzinfo=ZoneInfo(TZ))
+
+
+def test_allstar_notice_comes_with_the_end_before_it():
+    ms = [
+        _match(start=_at(9, 0), field="Field 1"),
+        _match(start=_at(9, 25), hall="SC1", field="Field 3", away="ALLSTAR 2"),
+        _match(start=_at(9, 25), hall="SC2", field="Field 6", home="Allstar 1"),
+        _match(start=_at(9, 25), hall="SC2", field="Field 5"),
+    ]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "ALLSTAR")
+    notice = next(a for a in anns if a.kind == "allstar")
+    assert notice.due == _at(9, 15)  # the 09:00 matches end at 09:15 (Round 1: 15 min)
+    assert [m.field for m in notice.matches] == ["Field 3", "Field 6"]  # not Field 5
+    at_915 = [a.kind for a in anns if a.due == _at(9, 15)]
+    assert at_915 == ["match_end", "allstar"]
+    assert render_message("{places}", notice) == "SC1 Field 3 and SC2 Field 6"
+
+
+def test_allstar_first_of_the_day_comes_with_its_start():
+    ms = [_match(start=_at(9, 0), away="ALLSTAR 1")]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "ALLSTAR")
+    assert [(a.kind, a.due) for a in anns if a.due == _at(9, 0)] == [
+        ("allstar", _at(9, 0)),
+        ("match_start", _at(9, 0)),
+    ]
+
+
+def test_allstar_off_without_a_prefix():
+    ms = [_match(start=_at(9, 0)), _match(start=_at(9, 25), away="ALLSTAR 1")]
+    assert not [a for a in plan_announcements(ms, ROUND_MINUTES, 20, "") if a.kind == "allstar"]
+
+
+def test_allstar_notice_lands_in_the_end_session():
+    ms = [_match(start=_at(9, 0)), _match(start=_at(9, 25), away="ALLSTAR 1")]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "ALLSTAR")
+    sessions = group_sessions(anns, ["SC1"], 30, 5)
+    assert [a.kind for a in sessions[1].announcements] == ["match_end", "allstar"]

@@ -334,7 +334,9 @@ class Engine:
 
     def _planned(self) -> list[Announcement]:
         sched = self.cfg.schedule
-        anns = plan_announcements(self._matches, sched.round_minutes, sched.default_match_minutes)
+        anns = plan_announcements(
+            self._matches, sched.round_minutes, sched.default_match_minutes, sched.allstar_prefix
+        )
         running = {a.key for a in self.current.announcements} if self.current else set()
         # drop handled (and running) before grouping: a partly handled session never replays
         return [a for a in anns if a.key not in self._handled and a.key not in running]
@@ -499,6 +501,8 @@ class Engine:
                 clips.append(path)
             if not clips:
                 silent.append(ann)
+            if clips and audio:  # a second announcement in the hold: end, then ALLSTAR
+                audio.append(self.cfg.announce.gap_seconds)
             for i, path in enumerate(clips):
                 if i:  # between the Japanese and the English part, inside the hold
                     audio.append(self.cfg.tts.pause_seconds)
@@ -515,6 +519,9 @@ class Engine:
         else:
             en = render_message(self.cfg.messages[ann.kind], ann)
             ja = self.cfg.messages.get(ja_key(ann.kind), "")
+            if ann.kind == "allstar":
+                en = en if self.cfg.announce.allstar_english else ""
+                ja = ja if self.cfg.announce.allstar_japanese else ""
         return spoken_parts(self.cfg.tts, en, ja)
 
     # TTS ahead of time

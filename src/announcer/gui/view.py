@@ -16,15 +16,21 @@ from announcer.audio.player import Player, SoundPlayer
 from announcer.config import MIN_SPREKEN_TRAVEL_DEG, Config, ConfigError, ConfigGuard
 from announcer.engine import HistoryEntry, Key
 from announcer.model import Session
+from announcer.planner import is_allstar
 from announcer.sequencer import SPREKEN, _uninterruptible
-from announcer.speech import Lang, Part
+from announcer.speech import Lang, NoSpeech, Part
 
 log = logging.getLogger(__name__)
 
 REPLAYABLE = ("skipped", "missed", "failed")
 TEST_PHRASE = "This is a test announcement."
 TEST_PHRASE_JA = "これはテストのアナウンスです。"
-KIND_LABELS = {"match_start": "start", "match_end": "end", "manual_text": "manual"}
+KIND_LABELS = {
+    "match_start": "start",
+    "match_end": "end",
+    "allstar": "ALLSTAR",
+    "manual_text": "manual",
+}
 DEFAULT_OUTPUT = "System default (whatever the laptop uses)"
 PREVIEW_GUARD_S = 30.0  # no preview this close before a session: it would share the audio device
 QUEUED_TEXT_SHOWN = 60
@@ -56,7 +62,9 @@ def session_kinds(session: Session) -> str:
 
 
 def session_matches(session: Session) -> int:
-    return sum(len(a.matches) for a in session.announcements)
+    """Matches the session starts or ends. An ALLSTAR notice names matches of the next start,
+    which the start announcement counts later, so they are not counted here."""
+    return sum(len(a.matches) for a in session.announcements if a.kind != "allstar")
 
 
 def fmt_session_times(session: Session) -> str:
@@ -416,6 +424,60 @@ class _PartSynth(Protocol):
     async def synth(self, text: str, lang: Lang) -> Path: ...
 
 
+def session_items(engine: Any, session: Session) -> list[Part | float]:
+    """What a session will say, in order: its parts, with the Japanese-English pause inside
+    an announcement and the gap between announcements, as the desk session plays them."""
+    items: list[Part | float] = []
+    for ann in session.announcements:
+        parts = engine.parts(ann)
+        if parts and items:
+            items.append(engine.cfg.announce.gap_seconds)
+        for i, part in enumerate(parts):
+            if i:
+                items.append(engine.cfg.tts.pause_seconds)
+            items.append(part)
+    return items
+
+
+def allstar_lines(session: Session, prefix: str) -> list[str]:
+    """One line per ALLSTAR match the session announces: hall, field and teams."""
+    seen: dict[tuple[str, str, str, str], None] = {}
+    for ann in session.announcements:
+        if ann.kind not in ("allstar", "match_start"):
+            continue
+        for m in ann.matches:
+            if is_allstar(m, prefix):
+                seen[(f"{m.start:%H:%M}", f"{m.hall} {m.field}", m.home, m.away)] = None
+    return [f"ALLSTAR {t}, {place}: {home} v {away}" for t, place, home, away in seen]
+
+
+async def play_items(
+    tts: _PartSynth,
+    player: Player,
+    items: Sequence[Part | float],
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> None:
+    """Play a session's items (session_items) on player: parts, and pauses in seconds.
+
+    Every clip is synthesised first, like the desk session does: synthesising a new text
+    between two clips would stretch the pause by the seconds that takes."""
+    ready: list[Path | float] = []
+    for item in items:
+        if isinstance(item, tuple):
+            lang, text = item
+            try:
+                ready.append(await tts.synth(text, lang))
+            except NoSpeech:  # nothing speakable: the session leaves it out too
+                continue
+        else:
+            ready.append(item)
+    for entry in ready:
+        if isinstance(entry, Path):
+            await player.play(entry)
+        else:
+            await sleep(entry)
+
+
 async def play_preview(
     tts: _PartSynth,
     player: Player,
@@ -423,9 +485,10 @@ async def play_preview(
     pause: float,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
-    """Play parts on player (the laptop speakers), with the pause between them."""
-    for i, (lang, text) in enumerate(parts):
-        path = await tts.synth(text, lang)
+    """Play parts on player, with the pause between them. All clips are synthesised first,
+    so the pause is not stretched by synthesis between them."""
+    paths = [await tts.synth(text, lang) for lang, text in parts]
+    for i, path in enumerate(paths):
         if i:
             await sleep(pause)
         await player.play(path)

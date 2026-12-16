@@ -173,6 +173,24 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             except (KeyError, RuntimeError) as e:
                 ui.notify(str(e), type="warning")
 
+        async def preview_session(session: Session) -> None:
+            """Play what the session will say, without touching the desk."""
+            refusal = view.preview_refusal(engine, rt.clock.now())
+            if refusal is not None:
+                ui.notify(refusal, type="warning")
+                return
+            try:
+                items = view.session_items(engine, session)
+                if not items:
+                    ui.notify("nothing to say: languages off or messages empty", type="warning")
+                    return
+                ui.notify(f"preview: {view.session_kinds(session)}")
+                tts = rt.tts_factory(engine.cfg.tts)  # cheap: the loaded model is shared
+                player = SoundPlayer(engine.cfg.audio.device, engine.cfg.audio.volume)
+                await view.play_items(tts, player, items)
+            except Exception as e:
+                ui.notify(f"preview failed: {e!r}", type="negative", multi_line=True)
+
         def cancel(session: Session) -> None:
             error = view.cancel_queued(engine, session)
             if error is not None:
@@ -188,10 +206,17 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                             ui.label(view.queued_label(s)).classes("font-mono")
                             ui.button("cancel", on_click=partial(cancel, s)).props("dense")
                     for s in engine.upcoming[:UPCOMING_SHOWN]:
-                        ui.label(
-                            f"{view.fmt_session_times(s)}  {view.session_kinds(s)}"
-                            f"  ({view.session_matches(s)} matches)"
-                        ).classes("font-mono")
+                        with ui.row().classes("items-center"):
+                            ui.label(
+                                f"{view.fmt_session_times(s)}  {view.session_kinds(s)}"
+                                f"  ({view.session_matches(s)} matches)"
+                            ).classes("font-mono")
+                            ui.button("preview", on_click=partial(preview_session, s)).props(
+                                "dense"
+                            )
+                        prefix = engine.cfg.schedule.allstar_prefix
+                        for line in view.allstar_lines(s, prefix):
+                            ui.label(line).classes("font-mono text-sm pl-6 text-purple-700")
                 with ui.column():
                     ui.label("History (newest first)").classes("text-xl font-bold")
                     for row in view.history_rows(engine.history)[:HISTORY_SHOWN]:
@@ -474,7 +499,11 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             try:
                 tts_cfg = edited_tts()
                 en = (texts[key].value or "").format_map(SAMPLE_RENDER)
-                parts = spoken_parts(tts_cfg, en, texts[ja_key(key)].value or "")
+                ja = texts[ja_key(key)].value or ""
+                if key == "allstar":  # its own language switches
+                    en = en if allstar_english.value else ""
+                    ja = ja if allstar_japanese.value else ""
+                parts = spoken_parts(tts_cfg, en, ja)
                 if not parts:
                     ui.notify("nothing to say: both languages off or empty", type="warning")
                     return
@@ -500,6 +529,14 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                     ui.button("Preview", on_click=partial(preview, key))
                 jk = ja_key(key)
                 texts[jk] = ui.input(jk, value=cfg.messages.get(jk, "")).classes("w-full")
+                if key == "allstar":
+                    with ui.row().classes("items-center gap-6"):
+                        allstar_japanese = ui.switch(
+                            "ALLSTAR notice in Japanese", value=cfg.announce.allstar_japanese
+                        )
+                        allstar_english = ui.switch(
+                            "ALLSTAR notice in English", value=cfg.announce.allstar_english
+                        )
         ui.label("Speech").classes("text-xl font-bold")
         t = cfg.tts
         with ui.row().classes("items-center gap-6"):
@@ -521,6 +558,14 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 max=MAX_PAUSE_S,
                 step=0.1,
             ).classes("w-72")
+            gap = ui.number(
+                "Pause between announcements in one hold (s)",
+                value=cfg.announce.gap_seconds,
+                min=0,
+                max=10,
+                step=0.5,
+            ).classes("w-80")
+            gap.tooltip("e.g. between the end of the matches and the ALLSTAR notice")
         ui.label("Audio output").classes("text-xl font-bold")
 
         def device_options() -> dict[str, str]:
@@ -563,6 +608,10 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             for key, box in texts.items():
                 c.messages[key] = box.value or ""
             c.tts = edited_tts()
+            c.announce.gap_seconds = view.number(gap.value, "pause between announcements")
+            if "allstar" in texts:
+                c.announce.allstar_japanese = bool(allstar_japanese.value)
+                c.announce.allstar_english = bool(allstar_english.value)
             c.audio.device = device.value or None
             c.announce.halls = halls()
             c.schedule.poll_seconds = int(view.number(poll.value, "poll interval"))

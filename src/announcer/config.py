@@ -12,7 +12,7 @@ from typing import Any, Literal
 import tomli_w
 
 FORBIDDEN_NAME_PARTS = ("KOPPEL", "ONTRUIM", "ALARM")  # must never get an actuator
-ALLOWED_PLACEHOLDERS = {"time", "count", "fields", "halls"}
+ALLOWED_PLACEHOLDERS = {"time", "count", "fields", "halls", "places"}
 REQUIRED_MESSAGES = ("match_start", "match_end")
 ENGLISH_VOICES = ("af_bella", "jf_alpha")
 JAPANESE_VOICES = ("jf_alpha",)
@@ -20,7 +20,13 @@ JA_SUFFIX = "_ja"  # message key of a fixed Japanese phrase: match_start -> matc
 MIN_SPEED, MAX_SPEED = 0.5, 2.0  # Kokoro's speed range
 MAX_PAUSE_S = 5.0
 # sample values with the same types as planner.render_message, for a trial render
-SAMPLE_RENDER = {"time": "09:00", "count": 1, "fields": "Field 1", "halls": "SC1"}
+SAMPLE_RENDER = {
+    "time": "09:00",
+    "count": 1,
+    "fields": "Field 1",
+    "halls": "SC1",
+    "places": "SC1 Field 3",
+}
 MAX_ANGLE = 180
 MAX_CHANNEL = 7
 # firmware limits (firmware/PROTOCOL.md): WATCHDOG and MAXHOLD caps
@@ -59,6 +65,9 @@ class Announce:
     lead_seconds: float | None = None
     late_threshold_seconds: int = 60
     merge_window_seconds: int = 30
+    gap_seconds: float = 2.0  # silence between two announcements in one hold (end, then ALLSTAR)
+    allstar_japanese: bool = True  # the ALLSTAR notice's own language switches, on top of
+    allstar_english: bool = True  # tts.japanese and tts.english
 
 
 @dataclass
@@ -95,12 +104,22 @@ class Schedule:
     store: str = "state/schedule.json"
     default_match_minutes: int = 20
     timezone: str = "Europe/Amsterdam"
+    allstar_prefix: str = "ALLSTAR"  # team names starting with this (any case); empty = off
 
 
 def _default_messages() -> dict[str, str]:
     return {
         "match_start": "Referees, you may start the matches.",
         "match_end": "Referees, you may end the matches.",
+        "allstar": (
+            # "All-Star", not "ALLSTAR": in capitals the voice may spell it out letter by letter
+            "In the next matches, All-Star plays in {places}. "
+            "Anyone who would like to play along is welcome to join."
+        ),
+        "allstar_ja": (
+            "次の試合では、オールスターチームが出場します。"
+            "参加したい方は、どなたでも参加できます。場所は英語でお知らせします。"
+        ),
     }
 
 
@@ -225,6 +244,8 @@ def validate(cfg: Config) -> None:
         else:
             _check_template(name, template)
     _check_tts(cfg.tts)
+    if cfg.announce.gap_seconds < 0:
+        raise ConfigError("announce.gap_seconds must not be negative")
     # schedule
     for round_name, minutes in cfg.schedule.round_minutes.items():
         if not isinstance(minutes, int) or minutes <= 0:
@@ -272,7 +293,9 @@ def _from_dict(raw: dict[str, Any]) -> Config:
         msgs = raw["messages"]
         if not isinstance(msgs, dict) or not all(isinstance(v, str) for v in msgs.values()):
             raise ConfigError("[messages] must be a table of strings")
-        kwargs["messages"] = dict(msgs)
+        # the ALLSTAR messages came later: a config without them gets the defaults
+        defaults = {k: v for k, v in _default_messages().items() if k.startswith("allstar")}
+        kwargs["messages"] = defaults | dict(msgs)
     return Config(**kwargs)
 
 

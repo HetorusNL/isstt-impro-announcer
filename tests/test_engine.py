@@ -1320,3 +1320,50 @@ async def test_old_presynth_stops_after_reload(tmp_path):
     # the old job's remaining texts never reach the new Tts
     assert ("en", START_MSG) not in new_tts.parts
     assert ("en", END_MSG) not in new_tts.parts
+
+
+# ALLSTAR notice
+
+ALLSTAR_JA = "オールスター"
+
+
+def _allstar_rig(tmp_path, cfg: Config) -> Rig:
+    cfg.messages["allstar_ja"] = ALLSTAR_JA
+    rig = make_rig(tmp_path, at(8, 59, 50), cfg)
+    allstar = Match(at(9, 2), "SC2", "Field 6", "ALLSTAR 1", "B", "Ref", "Round 1", 20)
+    rig.write([match(at(9, 0), minutes=1), allstar])
+    return rig
+
+
+async def _run_until_allstar(rig: Rig) -> None:
+    engine = rig.engine()
+    await engine.start()
+    try:
+        await until(lambda: any(h.key == key("allstar", at(9, 1)) for h in engine.history))
+    finally:
+        await engine.stop()
+
+
+async def test_allstar_notice_follows_the_end_in_one_hold(tmp_path):
+    cfg = make_cfg()
+    rig = _allstar_rig(tmp_path, cfg)
+    await _run_until_allstar(rig)
+    parts = rig.played_parts()
+    i = parts.index(("en", END_MSG))
+    en = "In the next matches, All-Star plays in SC2 Field 6. "
+    assert parts[i + 1 :] == [
+        ("ja", ALLSTAR_JA),
+        ("en", en + "Anyone who would like to play along is welcome to join."),
+    ]
+    assert rig.kinds().count(("hold", "SPREKEN")) == 2  # 09:00 start, 09:01 end + notice
+    gap = rig.player.played_at[i + 1] - rig.player.played_at[i]
+    assert gap >= timedelta(seconds=1.0 + cfg.announce.gap_seconds)  # FakeTts clips are 1 s
+
+
+async def test_allstar_language_switches(tmp_path):
+    cfg = make_cfg()
+    cfg.announce.allstar_english = False
+    rig = _allstar_rig(tmp_path, cfg)
+    await _run_until_allstar(rig)
+    parts = rig.played_parts()
+    assert parts[parts.index(("en", END_MSG)) + 1 :] == [("ja", ALLSTAR_JA)]

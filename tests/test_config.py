@@ -294,3 +294,12 @@ def test_old_piper_tts_keys_rejected(tmp_path):
     text = _example_text().replace("[tts]", '[tts]\nvoice_model = "voices/en_US-lessac-medium.onnx"')
     with pytest.raises(ConfigError, match="voice_model"):
         load(_write(tmp_path, text))
+
+
+def test_allstar_defaults_fill_a_config_without_them(tmp_path):
+    text = "[messages]\nmatch_start = \"Start.\"\nmatch_end = \"End.\"\n"
+    cfg = load(_write(tmp_path, _example_text().split("[messages]")[0] + text))
+    assert "{places}" in cfg.messages["allstar"]
+    assert cfg.messages["allstar_ja"]
+    assert cfg.schedule.allstar_prefix == "ALLSTAR"
+    assert cfg.announce.gap_seconds == 2.0
