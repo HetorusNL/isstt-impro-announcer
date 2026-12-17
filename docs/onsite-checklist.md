@@ -122,6 +122,7 @@ The schedule is not fixed: it changes as teams register. There is no expected ma
 - [ ] Dashboard, "Schedule:" line. PASS: no red banner (a source error, or time blocks that could not be read), and "last fetched" is recent (suggestion: within a couple of poll intervals, `poll_seconds` is 60).
 - [ ] Open the current Cupkit page next to the Dashboard. PASS: the matches count and the first time in "Upcoming" match the page, including the date. "Upcoming" lists only the next 15 sessions, so read the last time from `state/schedule.json`. Times show as start and due: `Sat 08:59:55 (due 09:00:00)`, where due is the listed time.
 - [ ] Settings page: the halls are the ones to announce in, and the match minutes per round are right. **Save**. PASS: green message, and the end times in "Upcoming" follow.
+- [ ] **Cupkit watch for the weekend.** After the laptop's restart, start Claude Code in the repo and ask it to set up the Cupkit watch: a check of the public matches page every 10 minutes on Saturday and Sunday, 07:00 to 19:00, with a desktop notification if the announcer could miss matches (Cupkit changed its page twice in the week before). It lives only as long as that Claude session, so leave it open. Start the announcer yourself, not from Claude. PASS: Claude reports the job and its first run on Saturday morning.
 
 ## 6. Laptop
 
