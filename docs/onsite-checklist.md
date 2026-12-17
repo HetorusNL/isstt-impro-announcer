@@ -12,7 +12,7 @@ Numbers for the rig (squeeze, gauge, pull force) live in [`hardware/cad/README.m
 - [ ] **Rig:** frame with modules and cable clips, the speaker cradle and clamp cap, and the 2 M5 nuts and bolts for the clamp.
 - [ ] **Electronics:** Nucleo board on its shield with the servo leads, its USB cable, the 5 V servo adapter.
 - [ ] **Spares, also for a hall that is not used yet (SC3):** a spare servo, a spare servo extension lead, the spare plunger, spare EVA sheet.
-- [ ] **Laptop** and its charger.
+- [ ] **Laptop** and its charger, the USB-C dock, an extra (USB-C) display.
 - [ ] **Speaker** (ER-151, charged), its USB wall charger, the 3.5 mm audio cable. Optional: a ground loop isolator against charger hiss.
 - [ ] **Power:** extension cords, a charged power bank.
 - [ ] **Tools:** PH2 screwdriver (124 mm fits under the rail), 2.5 mm hex key, pliers, cutters, scissors, tape measure, calipers.
