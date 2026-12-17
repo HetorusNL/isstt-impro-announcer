@@ -103,6 +103,31 @@ def test_known_teams_are_links():
     )
 
 
+def test_december_2026_layout():
+    # the MatchRow layout: a known team's link nested in a side span of its own, a
+    # placeholder as a plain span in a side span, hall and field in "detail"
+    html = (
+        '<section><h2 class="x__roundName">Round 1</h2><div class="x__time">'
+        '<h3 class="x__moment">19 December 2026 at 09:00</h3>'
+        '<ul class="x__lines"><li class="M__row M__columns"><span class="M__time">09:00</span>'
+        '<span class="M__teams"><span class="M__side"><a class="x__side" href="/t/1">Team One</a>'
+        '</span> <span class="M__versusSide"><span class="M__versus">v</span> '
+        '<span class="M__side"><span class="P__vacant">1st of poule D, Round 1</span></span>'
+        '</span></span><span class="M__detail">SC1, Field 1 · Poule A</span>'
+        '<span class="M__end"><span class="x__unplayed">To be played</span></span>'
+        '<div class="M__below"><span class="x__referee">Referee: <a href="/t/3">Team Three</a>'
+        "</span></div></li></ul></div></section>"
+    )
+    (m,) = parse_matches_html(html, TZ)
+    assert (m.hall, m.field, m.home, m.away, m.referee) == (
+        "SC1",
+        "Field 1",
+        "Team One",
+        "1st of poule D, Round 1",
+        "Team Three",
+    )
+
+
 def _block(moment: str, field: str = "Field 1") -> str:
     return (
         f'<div class="x__time"><h3 class="x__moment">{moment}</h3><ul>'

@@ -24,10 +24,16 @@ def _text(node: LexborNode | None) -> str:
 
 
 def _parse_line(li: LexborNode, start: datetime, round_name: str) -> Match | None:
-    where = _text(li.css_first('span[class*="where"]'))
+    # hall, field and poule: "where" in the old layout, "detail" since December 2026
+    where = _text(li.css_first('[class*="__where"], [class*="__detail"]'))
     # a side is a <span> while its team is still a placeholder ("1st of poule A"), and an <a>
-    # to the team's standings once the team is known
-    sides = [_text(s) for s in li.css('[class*="__side"]')]
+    # to the team's standings once the team is known. The new layout nests that <a> in a
+    # side <span> of its own: keep the innermost side of each nesting, once.
+    sides = [
+        _text(n)
+        for n in li.css('[class*="__side"]')
+        if len(n.css('[class*="__side"]')) == 1  # css() on a node includes the node itself
+    ]
     if not where or len(sides) != 2:
         log.warning("skipping unparseable match line: %r", _text(li))
         return None
@@ -62,7 +68,8 @@ def parse_matches_page(html: str, tz: str) -> tuple[list[Match], int]:
                 log.warning("skipping a block with unrecognised match time %r", moment)
                 skipped += 1
                 continue
-            for li in block.css('li[class*="line"]'):
+            # match rows: "line" in the old layout, "MatchRow ... row" since December 2026
+            for li in block.css('li[class*="__line"], li[class*="__row"]'):
                 match = _parse_line(li, start, round_name)
                 if match is not None:
                     matches.append(match)
