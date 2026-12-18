@@ -287,13 +287,17 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
         cfg = engine.cfg
         ui.label("Halls").classes("text-xl font-bold")
         halls = _hall_boxes(cfg, cfg.announce.halls)
+        ui.label(
+            "No hall ticked: only SPREKEN is pressed. Select the rooms on the desk by hand "
+            "first, also rooms the rig has no module for."
+        ).classes("text-sm")
         text_ja = ui.textarea("Japanese text (spoken first)").classes("w-full max-w-2xl")
         text = ui.textarea("English text").classes("w-full max-w-2xl")
 
         async def speak() -> None:
             en, ja = (text.value or "").strip(), (text_ja.value or "").strip()
-            if not halls() or not (en or ja):
-                ui.notify("select halls and type a text", type="warning")
+            if not (en or ja):
+                ui.notify("type a text", type="warning")
                 return
             if not spoken_parts(engine.cfg.tts, en, ja):
                 ui.notify(
@@ -313,10 +317,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
         hold = view.TalkHold(engine)
 
         def press() -> None:
-            if halls():
-                hold.press(halls())
-            else:
-                ui.notify("select halls first", type="warning")
+            hold.press(halls())  # no halls: SPREKEN only, rooms selected on the desk by hand
 
         btn = ui.button("Hold to talk").classes("text-2xl p-8")
         btn.style("touch-action: none; user-select: none; -webkit-user-select: none")

@@ -89,7 +89,7 @@ def queued_label(session: Session) -> str:
     en, ja = (ann.text or "").strip(), (ann.text_ja or "").strip()
     text = " ".join(t for t in (f"「{ja}」" if ja else "", en) if t)
     shown = text if len(text) <= QUEUED_TEXT_SHOWN else text[: QUEUED_TEXT_SHOWN - 3] + "..."
-    return f"queued: {shown} ({', '.join(session.halls)})"
+    return f"queued: {shown} ({', '.join(session.halls) or 'no halls: SPREKEN only'})"
 
 
 def cancel_queued(engine: Any, session: Session) -> str | None:

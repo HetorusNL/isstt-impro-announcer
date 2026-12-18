@@ -1367,3 +1367,37 @@ async def test_allstar_language_switches(tmp_path):
     await _run_until_allstar(rig)
     parts = rig.played_parts()
     assert parts[parts.index(("en", END_MSG)) + 1 :] == [("ja", ALLSTAR_JA)]
+
+
+async def test_manual_text_with_no_halls_holds_spreken_only(tmp_path):
+    # the operator selected the rooms on the desk by hand: no zone taps, SPREKEN only
+    rig = make_rig(tmp_path, at(8, 0))
+    rig.write([])
+    engine = rig.engine()
+    await engine.start()
+    try:
+        await engine.manual_text([], "Hello rooms")
+        await until(lambda: len(engine.history) == 1)
+    finally:
+        await engine.stop()
+    assert engine.history[0].status == "played"
+    assert [k for k in rig.kinds() if k[0] == "tap"] == []
+    assert ("hold", "SPREKEN") in rig.kinds()
+    assert rig.played() == ["Hello rooms"]
+
+
+async def test_talk_with_no_halls_holds_spreken_only(tmp_path):
+    rig = make_rig(tmp_path, at(8, 0))
+    rig.write([])
+    engine = rig.engine()
+    await engine.start()
+    try:
+        await engine.talk_start([])
+        assert engine.talking
+        await engine.talk_stop()
+        await until(lambda: not engine.talking)
+    finally:
+        await engine.stop()
+    kinds = rig.kinds()
+    assert [k for k in kinds if k[0] == "tap"] == []
+    assert kinds[:2] == [("hold", "SPREKEN"), ("release", "SPREKEN")]
