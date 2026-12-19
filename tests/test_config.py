@@ -260,9 +260,16 @@ def test_ja_messages_optional():
     validate(cfg)
 
 
+def test_deep_male_voices_accepted():
+    for voice in ("am_onyx", "am_fenrir", "am_michael"):
+        cfg = _valid_config()
+        cfg.tts.english_voice = voice
+        validate(cfg)
+
+
 def test_unknown_english_voice_rejected():
     cfg = _valid_config()
-    cfg.tts.english_voice = "am_michael"
+    cfg.tts.english_voice = "am_santa"  # in the voice file, but not offered
     with pytest.raises(ConfigError, match="english_voice"):
         validate(cfg)
 

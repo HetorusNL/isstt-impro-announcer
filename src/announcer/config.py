@@ -14,7 +14,8 @@ import tomli_w
 FORBIDDEN_NAME_PARTS = ("KOPPEL", "ONTRUIM", "ALARM")  # must never get an actuator
 ALLOWED_PLACEHOLDERS = {"time", "count", "fields", "halls", "places"}
 REQUIRED_MESSAGES = ("match_start", "match_end")
-ENGLISH_VOICES = ("af_bella", "jf_alpha")
+# am_onyx, am_fenrir and am_michael: deep American male voices, the "game announcer" choice
+ENGLISH_VOICES = ("af_bella", "jf_alpha", "am_onyx", "am_fenrir", "am_michael")
 JAPANESE_VOICES = ("jf_alpha",)
 JA_SUFFIX = "_ja"  # message key of a fixed Japanese phrase: match_start -> match_start_ja
 MIN_SPEED, MAX_SPEED = 0.5, 2.0  # Kokoro's speed range
