@@ -15,6 +15,7 @@ from announcer.audio.tts import lang_gain
 from announcer.config import (
     ENGLISH_VOICES,
     JA_SUFFIX,
+    MATCH_MESSAGES,
     MAX_PAUSE_S,
     MAX_SPEED,
     MAX_VOLUME,
@@ -516,11 +517,18 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 return
             try:
                 tts_cfg = edited_tts()
+                if key == "teams" and teams_referee.value:  # as announced: with the referee
+                    key = "teams_ref"
                 en = (texts[key].value or "").format_map(SAMPLE_RENDER)
                 ja = texts[ja_key(key)].value or ""
+                if key in MATCH_MESSAGES:  # the team-name Japanese has placeholders too
+                    ja = ja.format_map(SAMPLE_RENDER)
                 if key == "allstar":  # its own language switches
                     en = en if allstar_english.value else ""
                     ja = ja if allstar_japanese.value else ""
+                if key in ("teams", "teams_ref"):  # the team-name language switches
+                    en = en if teams_english.value else ""
+                    ja = ja if teams_japanese.value else ""
                 parts = spoken_parts(tts_cfg, en, ja)
                 if not parts:
                     ui.notify("nothing to say: both languages off or empty", type="warning")
@@ -553,6 +561,24 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                     ui.button("Preview", on_click=partial(preview, key))
                 jk = ja_key(key)
                 texts[jk] = ui.input(jk, value=cfg.messages.get(jk, "")).classes("w-full")
+                if key == "teams":
+                    a = cfg.announce
+                    with ui.row().classes("items-center gap-6"):
+                        teams_japanese = ui.switch("Team names in Japanese", value=a.teams_japanese)
+                        teams_english = ui.switch("Team names in English", value=a.teams_english)
+                        teams_referee = ui.switch("Name the referee", value=a.teams_referee)
+                        teams_first = ui.number(
+                            "First round: minutes before",
+                            value=a.teams_first_minutes,
+                            min=0,
+                            max=60,
+                        ).classes("w-48")
+                        teams_first.tooltip("the first round of a day has no end announcement")
+                    ui.label(
+                        "One short announcement per field, with the end announcement before the "
+                        "matches. teams_ref is used when the referee is named. Fields whose teams "
+                        "are not known yet are left out."
+                    ).classes("text-sm")
                 if key == "allstar":
                     with ui.row().classes("items-center gap-6"):
                         allstar_japanese = ui.switch(
@@ -639,6 +665,11 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 c.messages[key] = box.value or ""
             c.tts = edited_tts()
             c.announce.gap_seconds = view.number(gap.value, "pause between announcements")
+            if "teams" in texts:
+                c.announce.teams_japanese = bool(teams_japanese.value)
+                c.announce.teams_english = bool(teams_english.value)
+                c.announce.teams_referee = bool(teams_referee.value)
+                c.announce.teams_first_minutes = int(view.number(teams_first.value, "first round"))
             if "allstar" in texts:
                 c.announce.allstar_japanese = bool(allstar_japanese.value)
                 c.announce.allstar_english = bool(allstar_english.value)

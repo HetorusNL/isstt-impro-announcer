@@ -83,8 +83,8 @@ def test_angles_out_of_range_rejected(tmp_path):
     [
         ("watchdog_ms = 2000", "watchdog_ms = 10001"),  # firmware caps WATCHDOG at 10000
         ("watchdog_ms = 2000", "watchdog_ms = 0"),
-        ("max_hold_s = 60", "max_hold_s = 121"),  # firmware caps MAXHOLD at 120000 ms
-        ("max_hold_s = 60", "max_hold_s = 0"),
+        ("max_hold_s = 120", "max_hold_s = 121"),  # firmware caps MAXHOLD at 120000 ms
+        ("max_hold_s = 120", "max_hold_s = 0"),
         ("keepalive_ms = 500", "keepalive_ms = 2000"),  # must ping before the watchdog fires
         ("keepalive_ms = 500", "keepalive_ms = 1001"),  # at most half the watchdog
         ("keepalive_ms = 500", "keepalive_ms = 0"),
@@ -100,7 +100,7 @@ def test_controller_limits_rejected(tmp_path, old, new):
 
 def test_controller_limits_accepted(tmp_path):
     text = _example_text().replace("watchdog_ms = 2000", "watchdog_ms = 10000")
-    text = text.replace("max_hold_s = 60", "max_hold_s = 120")
+    assert "max_hold_s = 120" in text  # the example already uses the firmware maximum
     text = text.replace("keepalive_ms = 500", "keepalive_ms = 5000")  # exactly half
     cfg = load(_write(tmp_path, text))
     c = cfg.controller
@@ -319,3 +319,18 @@ def test_allstar_defaults_fill_a_config_without_them(tmp_path):
     assert cfg.messages["allstar_ja"]
     assert cfg.schedule.allstar_prefix == "ALLSTAR"
     assert cfg.announce.gap_seconds == 2.0
+
+
+def test_team_name_messages_take_match_placeholders():
+    cfg = _valid_config()
+    cfg.messages["teams_ja"] = "{hall}、{field}、{home} 対 {away}。"
+    validate(cfg)
+    cfg.messages["teams"] = "{places}"  # a session placeholder: not for one match
+    with pytest.raises(ConfigError, match="teams"):
+        validate(cfg)
+
+
+def test_team_name_defaults():
+    cfg = load(EXAMPLE)
+    assert "{home}" in cfg.messages["teams"] and "{referee}" in cfg.messages["teams_ref"]
+    assert not cfg.announce.teams_english and not cfg.announce.teams_japanese

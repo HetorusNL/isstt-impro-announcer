@@ -2,7 +2,7 @@
 port = "/dev/ttyACM0"
 keepalive_ms = 500
 watchdog_ms = 2000
-max_hold_s = 60
+max_hold_s = 120
 
 [actuators.SC1]
 channel = 1
@@ -34,6 +34,10 @@ merge_window_seconds = 30
 gap_seconds = 2.0     # silence between two announcements in one hold, e.g. the end and the ALLSTAR notice
 allstar_japanese = true   # the ALLSTAR notice's own language switches, on top of [tts]
 allstar_english = true
+teams_japanese = false     # team names per field, one short announcement each, with the end
+teams_english = false      # announcement before the matches (Settings has the same switches)
+teams_referee = false      # also name the referee: uses teams_ref / teams_ref_ja
+teams_first_minutes = 5    # the first round of a day: this many minutes before its start
 
 # Placeholders allowed: {time} {count} {fields} {halls}
 [messages]
@@ -45,6 +49,11 @@ match_end_ja = "審判の皆さん、試合を終了してください。"
 # ALLSTAR notice, in the end announcement before matches with an ALLSTAR team; {places} = "SC1 Field 3 and SC2 Field 6"
 allstar = "In the next matches, All-Star plays in {places}. Anyone who would like to play along is welcome to join."
 allstar_ja = "次の試合では、オールスターチームが出場します。参加したい方は、どなたでも参加できます。場所は英語でお知らせします。"
+# team names, one per field; placeholders {hall} {field} {home} {away} {referee}, also in Japanese
+teams = "{hall}, {field}: {home} versus {away}."
+teams_ja = "{hall}、{field}、{home} 対 {away}。"
+teams_ref = "{hall}, {field}: {home} versus {away}, refereed by {referee}."
+teams_ref_ja = "{hall}、{field}、{home} 対 {away}、審判は {referee}。"
 
 # Kokoro speech, offline; the model files go in voices/ (see README)
 [tts]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
@@ -16,7 +17,14 @@ def _match_minutes(m: Match, round_minutes: dict[str, int], default_minutes: int
 
 
 # at equal due: the end of the matches, then the ALLSTAR notice, then the next start
-KIND_ORDER = {"match_end": 0, "allstar": 1, "match_start": 2}
+KIND_ORDER = {"match_end": 0, "allstar": 1, "teams": 2, "match_start": 3}
+
+# a side not known yet: "1st of poule A, Round 1", "Winner of ...", "Loser of ..."
+_PLACEHOLDER = re.compile(r",\s*Round \d+\s*$|^\s*(\d+(st|nd|rd|th)|winner|loser)\b", re.IGNORECASE)
+
+
+def team_known(name: str) -> bool:
+    return bool(name.strip()) and not _PLACEHOLDER.search(name)
 
 
 def is_allstar(m: Match, prefix: str) -> bool:
@@ -30,7 +38,10 @@ def plan_announcements(
     round_minutes: dict[str, int],
     default_minutes: int,
     allstar_prefix: str = "",
+    teams_first_minutes: int | None = None,
 ) -> list[Announcement]:
+    """teams_first_minutes: None leaves the team names out; else they come with the end
+    before each start, and that many minutes before the first start of a day."""
     starts: dict[datetime, list[Match]] = {}
     ends: dict[datetime, list[Match]] = {}
     for m in matches:
@@ -40,8 +51,42 @@ def plan_announcements(
     anns = [Announcement(due, "match_start", tuple(ms)) for due, ms in starts.items()]
     anns += [Announcement(due, "match_end", tuple(ms)) for due, ms in ends.items()]
     anns += _allstar_notices(starts, sorted(ends), allstar_prefix)
+    if teams_first_minutes is not None:
+        anns += _team_notices(starts, sorted(ends), teams_first_minutes)
     anns.sort(key=lambda a: (a.due, KIND_ORDER.get(a.kind, 9)))
     return anns
+
+
+def _team_notices(
+    starts: dict[datetime, list[Match]], end_times: list[datetime], first_minutes: int
+) -> list[Announcement]:
+    """The team names of each start's matches whose teams are both known, in hall and field
+    order: with the end before the start, or first_minutes before the start when there is no
+    end that recent (the first round of a day, or a longer break between rounds)."""
+    notices = []
+    for start, ms in starts.items():
+        known = tuple(
+            sorted(
+                (m for m in ms if team_known(m.home) and team_known(m.away)),
+                key=lambda m: (m.hall, m.field),
+            )
+        )
+        if not known:
+            continue
+        early = start - timedelta(minutes=first_minutes)
+        before = [t for t in end_times if t <= start and t.date() == start.date()]
+        # with the end before, unless that end is longer ago than first_minutes (the first
+        # round of a day, or a break between rounds): then on its own, first_minutes before
+        due = before[-1] if before and before[-1] >= early else early
+        notices.append(Announcement(due, "teams", known))
+    return notices
+
+
+def render_match(template: str, m: Match) -> str:
+    """A team-name message for one match."""
+    return template.format_map(
+        {"hall": m.hall, "field": m.field, "home": m.home, "away": m.away, "referee": m.referee}
+    )
 
 
 def _allstar_notices(

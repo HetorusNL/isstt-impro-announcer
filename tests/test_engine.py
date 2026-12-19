@@ -1418,3 +1418,52 @@ async def test_language_volume_plays_a_scaled_copy(tmp_path):
     ja, en = rig.player.played
     assert ja.name.endswith(".gain0.50.wav")  # the Japanese at half volume
     assert ".gain" not in en.name  # English at 1: the clip itself
+
+
+# team names
+
+
+def _teams_rig(tmp_path, cfg: Config) -> Rig:
+    rig = make_rig(tmp_path, at(8, 59, 50), cfg)
+    nxt = Match(at(9, 2), "SC1", "Field 2", "Owls", "Foxes", "Hares", "Round 1", 20)
+    rig.write([match(at(9, 0), minutes=1), nxt])
+    return rig
+
+
+async def _run_until_teams(rig: Rig) -> Engine:
+    engine = rig.engine()
+    await engine.start()
+    try:
+        await until(lambda: any(h.key == key("teams", at(9, 1)) for h in engine.history))
+    finally:
+        await engine.stop()
+    return engine
+
+
+async def test_team_names_follow_the_end_per_field_and_language(tmp_path):
+    cfg = make_cfg()
+    cfg.announce.teams_english = True
+    cfg.announce.teams_japanese = True
+    cfg.announce.teams_referee = True
+    rig = _teams_rig(tmp_path, cfg)
+    await _run_until_teams(rig)
+    parts = rig.played_parts()
+    i = parts.index(("en", END_MSG))
+    assert parts[i + 1 :] == [
+        ("ja", "SC1、Field 2、Owls 対 Foxes、審判は Hares。"),
+        ("en", "SC1, Field 2: Owls versus Foxes, refereed by Hares."),
+    ]
+
+
+async def test_team_names_too_long_are_left_out_not_the_end(tmp_path):
+    cfg = make_cfg()
+    cfg.announce.teams_english = True
+    cfg.controller.max_hold_s = 8  # end alone fits (3 + 1 + 0.5 + margin), with names it does not
+    rig = _teams_rig(tmp_path, cfg)
+    engine = await _run_until_teams(rig)
+    by_key = {h.key: h for h in engine.history}
+    assert by_key[key("match_end", at(9, 1))].status == "played"
+    teams = by_key[key("teams", at(9, 1))]
+    assert teams.status == "skipped" and "max_hold" in (teams.detail or "")
+    assert ("en", END_MSG) in rig.played_parts()
+    assert not [p for p in rig.played_parts() if "versus" in p[1]]

@@ -140,3 +140,60 @@ def test_allstar_notice_lands_in_the_end_session():
     anns = plan_announcements(ms, ROUND_MINUTES, 20, "ALLSTAR")
     sessions = group_sessions(anns, ["SC1"], 30, 5)
     assert [a.kind for a in sessions[1].announcements] == ["match_end", "allstar"]
+
+
+# team names per field
+
+
+def test_team_names_come_with_the_end_before_in_field_order():
+    ms = [
+        _match(start=_at(9, 0), field="Field 1"),
+        _match(start=_at(9, 20), hall="SC2", field="Field 4", home="Rhino", away="Tiger"),
+        _match(start=_at(9, 20), hall="SC1", field="Field 2", home="Owl", away="Fox"),
+        _match(start=_at(9, 20), hall="SC1", field="Field 3", home="1st of poule A, Round 1", away="X"),
+    ]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "", 5)
+    teams = [a for a in anns if a.kind == "teams" and a.due == _at(9, 15)]
+    assert len(teams) == 1
+    # SC1 Field 3 has a team that is not known yet: left out
+    assert [(m.hall, m.field) for m in teams[0].matches] == [("SC1", "Field 2"), ("SC2", "Field 4")]
+    assert [a.kind for a in anns if a.due == _at(9, 15)] == ["match_end", "teams"]
+
+
+def test_team_names_of_the_first_round_come_minutes_before():
+    ms = [_match(start=_at(9, 0), home="Owl", away="Fox")]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "", 5)
+    assert [(a.kind, a.due) for a in anns if a.kind == "teams"] == [("teams", _at(8, 55))]
+
+
+def test_team_names_off_by_default():
+    ms = [_match(start=_at(9, 0), home="Owl", away="Fox")]
+    assert not [a for a in plan_announcements(ms, ROUND_MINUTES, 20) if a.kind == "teams"]
+
+
+def test_team_known():
+    from announcer.planner import team_known
+
+    assert team_known("Ghibli Dribbli")
+    assert team_known("ALLSTAR 1")
+    for unknown in ("1st of poule A, Round 1", "2nd of poule D, Round 2", "Winner of match 3", ""):
+        assert not team_known(unknown)
+
+
+def test_team_names_after_a_long_break_come_minutes_before_the_start():
+    # the 09:00 matches end at 09:15 (Round 1: 15 min); the next start is at 09:40
+    ms = [
+        _match(start=_at(9, 0), home="Owl", away="Fox"),
+        _match(start=_at(9, 40), home="Hare", away="Lynx"),
+    ]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "", 5)
+    assert [a.due for a in anns if a.kind == "teams"] == [_at(8, 55), _at(9, 35)]
+
+
+def test_team_names_exactly_five_minutes_after_the_end_stay_with_the_end():
+    ms = [
+        _match(start=_at(9, 0), home="Owl", away="Fox"),
+        _match(start=_at(9, 20), home="Hare", away="Lynx"),  # end 09:15, start 09:20
+    ]
+    anns = plan_announcements(ms, ROUND_MINUTES, 20, "", 5)
+    assert [a.due for a in anns if a.kind == "teams"] == [_at(8, 55), _at(9, 15)]

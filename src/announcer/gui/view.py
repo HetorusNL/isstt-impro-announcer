@@ -30,6 +30,7 @@ KIND_LABELS = {
     "match_start": "start",
     "match_end": "end",
     "allstar": "ALLSTAR",
+    "teams": "teams",
     "manual_text": "manual",
 }
 DEFAULT_OUTPUT = "System default (whatever the laptop uses)"
@@ -65,7 +66,9 @@ def session_kinds(session: Session) -> str:
 def session_matches(session: Session) -> int:
     """Matches the session starts or ends. An ALLSTAR notice names matches of the next start,
     which the start announcement counts later, so they are not counted here."""
-    return sum(len(a.matches) for a in session.announcements if a.kind != "allstar")
+    return sum(
+        len(a.matches) for a in session.announcements if a.kind not in ("allstar", "teams")
+    )
 
 
 def fmt_session_times(session: Session) -> str:

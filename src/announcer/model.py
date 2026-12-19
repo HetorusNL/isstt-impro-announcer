@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-Kind = Literal["match_start", "match_end", "allstar", "manual_text"]
+Kind = Literal["match_start", "match_end", "allstar", "teams", "manual_text"]
 
 
 @dataclass(frozen=True)

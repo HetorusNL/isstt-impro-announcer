@@ -23,11 +23,18 @@ from announcer.planner import (
     group_sessions,
     lead_seconds,
     plan_announcements,
+    render_match,
     render_message,
 )
 from announcer.schedule import store
 from announcer.schedule.source import ScheduleSource, SourceError
-from announcer.sequencer import _uninterruptible, run_session, talk_session
+from announcer.sequencer import (
+    HOLD_MARGIN_S,
+    _uninterruptible,
+    hold_seconds,
+    run_session,
+    talk_session,
+)
 from announcer.speech import Lang, NoSpeech, Part, spoken_parts
 
 log = logging.getLogger(__name__)
@@ -37,6 +44,7 @@ Key = tuple[str, str]
 TICK_S = 1.0  # longest clock-time sleep of the run loop
 ESTOP_SETTLE_S = 5.0  # how long an emergency stop waits for cancelled desk tasks to finish
 NOTHING_TO_SAY = "nothing to say: English and Japanese are off or empty"
+TOO_LONG = "team names left out: the announcement would exceed controller.max_hold_s"
 
 
 class Synth(Protocol):
@@ -124,6 +132,7 @@ class Engine:
         self._synth_pending: set[Part] = set()
         self._synth_failed: set[Part] = set()  # pre-synth failed: synthesise at start_at
         self._bg: set[asyncio.Task[None]] = set()  # pre-synth tasks
+        self._too_long: set[Key] = set()  # team names left out: the hold would be too long
         self._render_failed: set[Key] = set()  # pre-synth could not render: logged once
         self._synth_gen = 0  # bumped on reload_config: results of older pre-synths are dropped
 
@@ -334,8 +343,15 @@ class Engine:
 
     def _planned(self) -> list[Announcement]:
         sched = self.cfg.schedule
+        ann_cfg = self.cfg.announce
+        teams_on = ann_cfg.teams_english or ann_cfg.teams_japanese
+        teams = ann_cfg.teams_first_minutes if teams_on else None
         anns = plan_announcements(
-            self._matches, sched.round_minutes, sched.default_match_minutes, sched.allstar_prefix
+            self._matches,
+            sched.round_minutes,
+            sched.default_match_minutes,
+            sched.allstar_prefix,
+            teams,
         )
         running = {a.key for a in self.current.announcements} if self.current else set()
         # drop handled (and running) before grouping: a partly handled session never replays
@@ -474,6 +490,10 @@ class Engine:
             silent = task.result()  # merged with others that did play
             played = [a for a in session.announcements if a not in silent]
             self._record(played, session.halls, "played")
+            too_long = [a for a in silent if a.key in self._too_long]
+            if too_long:
+                self._record(too_long, session.halls, "skipped", TOO_LONG)
+            silent = [a for a in silent if a.key not in self._too_long]
             if silent:
                 self._record(silent, session.halls, "skipped", NOTHING_TO_SAY)
         elif isinstance(exc, NothingToSay):
@@ -485,10 +505,38 @@ class Engine:
         return True
 
     async def _desk(self, session: Session) -> tuple[Announcement, ...]:
-        """Play the session; returns its announcements that had nothing to say."""
+        """Play the session; returns its announcements that had nothing to say (or, for team
+        names, did not fit in the max hold)."""
         audio: list[Path | float] = []
         silent: list[Announcement] = []
-        for ann in session.announcements:
+        anns = list(session.announcements)
+        while True:
+            audio, silent = await self._session_audio(anns)
+            teams = [a for a in anns if a.kind == "teams"]
+            fits = (
+                hold_seconds(self._player, self.cfg, audio) + HOLD_MARGIN_S
+                <= self.cfg.controller.max_hold_s
+            )
+            if fits or not teams:
+                break
+            # too long for one SPREKEN hold: leave the team names out, not the whole session
+            log.warning("team names left out: the announcement would exceed the max hold")
+            anns = [a for a in anns if a.kind != "teams"]
+            self._too_long.update(a.key for a in teams)
+        silent += [a for a in session.announcements if a not in anns]
+        if not audio:
+            raise NothingToSay(NOTHING_TO_SAY)
+        await run_session(self._ctrl, self._player, self._clock, self.cfg, session.halls, audio)
+        return tuple(silent)
+
+    async def _session_audio(
+        self, anns: list[Announcement]
+    ) -> tuple[list[Path | float], list[Announcement]]:
+        """The clips and pauses of these announcements, in playing order, and the ones with
+        nothing to say."""
+        audio: list[Path | float] = []
+        silent: list[Announcement] = []
+        for ann in anns:
             clips: list[Path] = []
             for lang, text in self.parts(ann):
                 path = self._audio.get((lang, text))
@@ -508,13 +556,12 @@ class Engine:
                 if i:  # between the Japanese and the English part, inside the hold
                     audio.append(self.cfg.tts.pause_seconds)
                 audio.append(path)
-        if not audio:
-            raise NothingToSay(NOTHING_TO_SAY)
-        await run_session(self._ctrl, self._player, self._clock, self.cfg, session.halls, audio)
-        return tuple(silent)
+        return audio, silent
 
     def parts(self, ann: Announcement) -> list[Part]:
         """What ann says, in playing order: Japanese, then English (switches applied)."""
+        if ann.kind == "teams":
+            return self._team_parts(ann)
         if ann.kind == "manual_text":
             en, ja = ann.text or "", ann.text_ja or ""
         else:
@@ -525,6 +572,18 @@ class Engine:
                 ja = ja if self.cfg.announce.allstar_japanese else ""
         return spoken_parts(self.cfg.tts, en, ja)
 
+    def _team_parts(self, ann: Announcement) -> list[Part]:
+        """One short part per field and language, Japanese then English per field: short texts
+        are spoken more reliably than one long one."""
+        a = self.cfg.announce
+        key = "teams_ref" if a.teams_referee else "teams"
+        parts: list[Part] = []
+        for m in ann.matches:
+            en = render_match(self.cfg.messages[key], m) if a.teams_english else ""
+            ja = render_match(self.cfg.messages.get(ja_key(key), ""), m) if a.teams_japanese else ""
+            parts += spoken_parts(self.cfg.tts, en, ja)
+        return parts
+
     # TTS ahead of time
 
     def _prewarm(self) -> None:
@@ -532,7 +591,8 @@ class Engine:
         parts: list[Part] = []
         for name, t in self.cfg.messages.items():
             if name.endswith(JA_SUFFIX):
-                parts += spoken_parts(self.cfg.tts, "", t)
+                if "{" not in t:  # the team-name ones have placeholders: rendered per match
+                    parts += spoken_parts(self.cfg.tts, "", t)
             elif all(field is None for _, field, _, _ in string.Formatter().parse(t)):
                 parts += spoken_parts(self.cfg.tts, t.format_map({}), "")
         self._spawn_synth(parts)

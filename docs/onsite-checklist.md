@@ -65,7 +65,7 @@ Run these with the real rig on the real SPREKEN button. After each one, turn any
 - [ ] Pause alone releases nothing and does not end a hold or a running session. "Release all" on the Calibration page is refused while a session or talk is running. Use EMERGENCY STOP.
 - [ ] **Ctrl+C during a hold.** Click **Test full sequence** and press Ctrl+C in the terminal while SPREKEN is held (with Hold to talk the mouse and keyboard focus stay in the browser). PASS: the servo returns to rest and the program exits. Start `announcer` again for the next test, then turn zone lights off by hand. Evidence so far (not the real rig): the final review drove Hold to talk through the NiceGUI socket with `--mock`; SIGINT reached `release SPREKEN` in about 80 ms and `release_all` in about 180 ms. Still untested on real servos.
 - [ ] **Unplug USB during a hold.** Hold "Hold to talk", then pull the laptop USB cable from the Nucleo. PASS: the servo is back at rest within 2 s (firmware watchdog). Plug it back in and confirm the dashboard says "controller connected" again.
-- [ ] **Max hold, GUI side.** Hold "Hold to talk" past `max_hold_s` (60 s in `config.example.toml`) without letting go. PASS: the host ends the talk and releases SPREKEN at that time (log: `talk reached max hold`). This is the host limit, not the firmware one.
+- [ ] **Max hold, GUI side.** Hold "Hold to talk" past `max_hold_s` (120 s in `config.example.toml`) without letting go. PASS: the host ends the talk and releases SPREKEN at that time (log: `talk reached max hold`). This is the host limit, not the firmware one.
 - [ ] **Firmware max hold: bench only, replica.** The GUI cannot trigger it, because the host releases first. Stop the announcer: it locks the port. Run `pio device monitor -d firmware --echo` (commands in `firmware/PROTOCOL.md`), then `MAXHOLD 5000`, `ANGLE 0 <press angle>`, and keep sending `PING` lines. If `ANGLE` answers `ERR no rest`, send `REST 0 <rest>` first. PASS: `EVT MAXHOLD 0` after about 5 s and the servo is at rest, although the keep-alives continue. Channel 0 is SPREKEN in `config.example.toml`. Restart the announcer afterwards so the configured MAXHOLD is back.
 
 ### 0.5 5 V loss during a hold: accepted risk
@@ -90,7 +90,7 @@ Run these with the real rig on the real SPREKEN button. After each one, turn any
 **Good to know:**
 
 - Save rewrites `config.toml` without its comments. If the file was changed by hand after the announcer started, Save refuses: restart the announcer.
-- A rest slider moved away from the saved rest counts as away for the firmware. After `max_hold_s` (60 s) the servo snaps back to the saved rest, with `EVT MAXHOLD` on the Dashboard. That is expected during module adjustment: move the slider again, or Save first.
+- A rest slider moved away from the saved rest counts as away for the firmware. After `max_hold_s` (120 s) the servo snaps back to the saved rest, with `EVT MAXHOLD` on the Dashboard. That is expected during module adjustment: move the slider again, or Save first.
 - Test tap uses the two sliders, not the saved values.
 - The SPREKEN rest must stay at least 10 degrees from its press. Closer than that, the servo goes back to the saved rest after about 1.5 s, and Save refuses.
 

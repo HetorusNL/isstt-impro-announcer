@@ -20,7 +20,7 @@ JAPANESE_VOICES = ("jf_alpha",)
 JA_SUFFIX = "_ja"  # message key of a fixed Japanese phrase: match_start -> match_start_ja
 MIN_SPEED, MAX_SPEED = 0.5, 2.0  # Kokoro's speed range
 MAX_PAUSE_S = 5.0
-MIN_VOLUME, MAX_VOLUME = 0.1, 2.0  # per-language loudness; above 1 the speech is clipped if too loud
+MIN_VOLUME, MAX_VOLUME = 0.1, 2.0  # per-language loudness; above 1, loud peaks are clipped
 # sample values with the same types as planner.render_message, for a trial render
 SAMPLE_RENDER = {
     "time": "09:00",
@@ -28,7 +28,16 @@ SAMPLE_RENDER = {
     "fields": "Field 1",
     "halls": "SC1",
     "places": "SC1 Field 3",
+    "hall": "SC1",
+    "field": "Field 1",
+    "home": "Team A",
+    "away": "Team B",
+    "referee": "Team C",
 }
+# the team-name messages speak one match each: they take that match's placeholders, and
+# their Japanese versions may use them too (team names are spoken as written)
+MATCH_PLACEHOLDERS = {"hall", "field", "home", "away", "referee"}
+MATCH_MESSAGES = ("teams", "teams_ref")
 MAX_ANGLE = 180
 MAX_CHANNEL = 7
 # firmware limits (firmware/PROTOCOL.md): WATCHDOG and MAXHOLD caps
@@ -55,7 +64,7 @@ class Controller:
     port: str = "/dev/ttyACM0"
     keepalive_ms: int = 500
     watchdog_ms: int = 2000
-    max_hold_s: int = 60
+    max_hold_s: int = 120  # the firmware maximum: long holds (ALLSTAR, team names) fit
 
 
 @dataclass
@@ -70,6 +79,12 @@ class Announce:
     gap_seconds: float = 2.0  # silence between two announcements in one hold (end, then ALLSTAR)
     allstar_japanese: bool = True  # the ALLSTAR notice's own language switches, on top of
     allstar_english: bool = True  # tts.japanese and tts.english
+    # team names per field, with the end announcement before the matches; the first round of
+    # a day gets them teams_first_minutes before its start. Off unless a language is on.
+    teams_japanese: bool = False
+    teams_english: bool = False
+    teams_referee: bool = False  # also name the referee team
+    teams_first_minutes: int = 5
 
 
 @dataclass
@@ -120,6 +135,10 @@ def _default_messages() -> dict[str, str]:
             "In the next matches, All-Star plays in {places}. "
             "Anyone who would like to play along is welcome to join."
         ),
+        "teams": "{hall}, {field}: {home} versus {away}.",
+        "teams_ja": "{hall}、{field}、{home} 対 {away}。",
+        "teams_ref": "{hall}, {field}: {home} versus {away}, refereed by {referee}.",
+        "teams_ref_ja": "{hall}、{field}、{home} 対 {away}、審判は {referee}。",
         "allstar_ja": (
             "次の試合では、オールスターチームが出場します。"
             "参加したい方は、どなたでも参加できます。場所は英語でお知らせします。"
@@ -139,13 +158,15 @@ class Config:
 
 
 def _check_template(name: str, template: str) -> None:
+    per_match = name.removesuffix(JA_SUFFIX) in MATCH_MESSAGES
+    allowed_names = MATCH_PLACEHOLDERS if per_match else ALLOWED_PLACEHOLDERS
     try:
         parsed = list(string.Formatter().parse(template))
     except ValueError as e:
         raise ConfigError(f"message {name!r} is not a valid template: {e}") from e
     for _literal, field_name, _spec, _conv in parsed:
-        if field_name is not None and field_name not in ALLOWED_PLACEHOLDERS:
-            allowed = ", ".join(sorted(ALLOWED_PLACEHOLDERS))
+        if field_name is not None and field_name not in allowed_names:
+            allowed = ", ".join(sorted(allowed_names))
             raise ConfigError(
                 f"message {name!r} uses unknown placeholder {{{field_name}}}; allowed: {allowed}"
             )
@@ -246,11 +267,13 @@ def validate(cfg: Config) -> None:
         if key not in cfg.messages:
             raise ConfigError(f"message {key!r} is required")
     for name, template in cfg.messages.items():
-        if name.endswith(JA_SUFFIX):
+        if name.endswith(JA_SUFFIX) and name.removesuffix(JA_SUFFIX) not in MATCH_MESSAGES:
             _check_ja_phrase(name, template)
         else:
             _check_template(name, template)
     _check_tts(cfg.tts)
+    if not 0 <= cfg.announce.teams_first_minutes <= 60:
+        raise ConfigError("announce.teams_first_minutes must be in 0..60")
     if cfg.announce.gap_seconds < 0:
         raise ConfigError("announce.gap_seconds must not be negative")
     # schedule
@@ -301,7 +324,9 @@ def _from_dict(raw: dict[str, Any]) -> Config:
         if not isinstance(msgs, dict) or not all(isinstance(v, str) for v in msgs.values()):
             raise ConfigError("[messages] must be a table of strings")
         # the ALLSTAR messages came later: a config without them gets the defaults
-        defaults = {k: v for k, v in _default_messages().items() if k.startswith("allstar")}
+        defaults = {
+            k: v for k, v in _default_messages().items() if k.startswith(("allstar", "teams"))
+        }
         kwargs["messages"] = defaults | dict(msgs)
     return Config(**kwargs)
 
