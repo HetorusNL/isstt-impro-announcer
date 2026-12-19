@@ -88,3 +88,29 @@ async def test_cancel_kills_pw_play(monkeypatch, tmp_path):
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(SoundPlayer(None, 1.0).play(tmp_path / "a.wav"), 0.05)
     assert procs[0].killed
+
+
+def test_with_gain_makes_a_louder_or_softer_copy(tmp_path):
+    import numpy as np
+    import soundfile as sf
+
+    from announcer.audio.tts import with_gain
+
+    clip = tmp_path / "clip.wav"
+    sf.write(clip, np.full(100, 0.4, dtype="float32"), 24000, subtype="PCM_16")
+    assert with_gain(clip, 1.0) == clip  # gain 1: the clip itself
+    soft = with_gain(clip, 0.5)
+    assert soft != clip and soft.exists()
+    assert abs(sf.read(soft)[0].max() - 0.2) < 0.01
+    loud = with_gain(clip, 2.0)  # 0.8: still below full scale
+    assert abs(sf.read(loud)[0].max() - 0.8) < 0.01
+    louder = with_gain(with_gain(clip, 2.0), 2.0)  # 1.6 is clipped to full scale
+    assert sf.read(louder)[0].max() <= 1.0
+
+
+def test_lang_gain_picks_the_language():
+    from announcer.audio.tts import lang_gain
+    from announcer.config import Tts
+
+    t = Tts(english_volume=0.8, japanese_volume=1.3)
+    assert (lang_gain(t, "en"), lang_gain(t, "ja")) == (0.8, 1.3)

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from announcer.audio.player import Player
-from announcer.audio.tts import Tts
+from announcer.audio.tts import Tts, lang_gain, with_gain
 from announcer.clock import Clock
 from announcer.config import JA_SUFFIX, Config, ja_key
 from announcer.config import Tts as TtsConfig
@@ -498,7 +498,8 @@ class Engine:
                     except NoSpeech:
                         log.warning("left out, nothing speakable: %s %r", lang, text)
                         continue
-                clips.append(path)
+                gain = lang_gain(self.cfg.tts, lang)  # the language's own volume
+                clips.append(await asyncio.to_thread(with_gain, path, gain))
             if not clips:
                 silent.append(ann)
             if clips and audio:  # a second announcement in the hold: end, then ALLSTAR

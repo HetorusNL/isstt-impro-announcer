@@ -58,6 +58,8 @@ japanese = true             # speak the Japanese part
 japanese_voice = "jf_alpha"
 japanese_speed = 1.0        # 0.5 .. 2.0
 pause_seconds = 0.5         # between the Japanese and the English part
+english_volume = 1.0   # loudness per language, 0.1 to 2.0, on top of [audio] volume
+japanese_volume = 1.0
 
 [audio]
 volume = 1.0

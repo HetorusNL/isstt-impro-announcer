@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from announcer import config
 from announcer.audio.player import Player, SoundPlayer
+from announcer.audio.tts import with_gain
 from announcer.config import MIN_SPREKEN_TRAVEL_DEG, Config, ConfigError, ConfigGuard
 from announcer.engine import HistoryEntry, Key
 from announcer.model import Session
@@ -456,6 +457,7 @@ async def play_items(
     player: Player,
     items: Sequence[Part | float],
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    gain: Callable[[Lang], float] = lambda _lang: 1.0,
 ) -> None:
     """Play a session's items (session_items) on player: parts, and pauses in seconds.
 
@@ -466,9 +468,10 @@ async def play_items(
         if isinstance(item, tuple):
             lang, text = item
             try:
-                ready.append(await tts.synth(text, lang))
+                path = await tts.synth(text, lang)
             except NoSpeech:  # nothing speakable: the session leaves it out too
                 continue
+            ready.append(await asyncio.to_thread(with_gain, path, gain(lang)))
         else:
             ready.append(item)
     for entry in ready:
@@ -484,10 +487,14 @@ async def play_preview(
     parts: Sequence[Part],
     pause: float,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    gain: Callable[[Lang], float] = lambda _lang: 1.0,
 ) -> None:
     """Play parts on player, with the pause between them. All clips are synthesised first,
     so the pause is not stretched by synthesis between them."""
-    paths = [await tts.synth(text, lang) for lang, text in parts]
+    paths = [
+        await asyncio.to_thread(with_gain, await tts.synth(text, lang), gain(lang))
+        for lang, text in parts
+    ]
     for i, path in enumerate(paths):
         if i:
             await sleep(pause)

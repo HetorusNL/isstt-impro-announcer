@@ -267,6 +267,15 @@ def test_deep_male_voices_accepted():
         validate(cfg)
 
 
+@pytest.mark.parametrize("field", ["english_volume", "japanese_volume"])
+@pytest.mark.parametrize("volume", [0.05, 2.5])
+def test_language_volume_out_of_range_rejected(field, volume):
+    cfg = _valid_config()
+    setattr(cfg.tts, field, volume)
+    with pytest.raises(ConfigError, match=field):
+        validate(cfg)
+
+
 def test_unknown_english_voice_rejected():
     cfg = _valid_config()
     cfg.tts.english_voice = "am_santa"  # in the voice file, but not offered

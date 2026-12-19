@@ -11,12 +11,15 @@ from typing import TYPE_CHECKING
 from nicegui import app, ui
 
 from announcer.audio.player import SoundPlayer, list_outputs
+from announcer.audio.tts import lang_gain
 from announcer.config import (
     ENGLISH_VOICES,
     JA_SUFFIX,
     MAX_PAUSE_S,
     MAX_SPEED,
+    MAX_VOLUME,
     MIN_SPEED,
+    MIN_VOLUME,
     SAMPLE_RENDER,
     Config,
     ja_key,
@@ -196,7 +199,10 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 ui.notify(f"preview: {view.session_kinds(session)}")
                 tts = rt.tts_factory(engine.cfg.tts)  # cheap: the loaded model is shared
                 player = SoundPlayer(engine.cfg.audio.device, engine.cfg.audio.volume)
-                await view.play_items(tts, player, items)
+                tts_cfg = engine.cfg.tts
+                await view.play_items(
+                    tts, player, items, gain=lambda lang: lang_gain(tts_cfg, lang)
+                )
             except Exception as e:
                 ui.notify(f"preview failed: {e!r}", type="negative", multi_line=True)
 
@@ -499,6 +505,8 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                 japanese=bool(japanese.value),
                 japanese_speed=view.number(japanese_speed.value, "Japanese speed"),
                 pause_seconds=view.number(pause.value, "pause"),
+                english_volume=view.number(english_volume.value, "English volume"),
+                japanese_volume=view.number(japanese_volume.value, "Japanese volume"),
             )
 
         async def preview(key: str) -> None:
@@ -526,7 +534,13 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
                     return
                 # the app's own output, like the announcements
                 player = SoundPlayer(engine.cfg.audio.device, engine.cfg.audio.volume)
-                await view.play_preview(tts, player, parts, tts_cfg.pause_seconds)
+                await view.play_preview(
+                    tts,
+                    player,
+                    parts,
+                    tts_cfg.pause_seconds,
+                    gain=lambda lang: lang_gain(tts_cfg, lang),
+                )
             except Exception as e:
                 ui.notify(f"preview failed: {e!r}", type="negative", multi_line=True)
 
@@ -561,6 +575,12 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             japanese_speed.classes("w-40").tooltip("Japanese speed")
             english_speed = ui.number("English speed", value=t.english_speed, **speed)
             english_speed.classes("w-40").tooltip("English speed")
+        with ui.row().classes("items-center gap-6"):
+            vol = {"min": MIN_VOLUME, "max": MAX_VOLUME, "step": 0.05}
+            japanese_volume = ui.number("Japanese volume", value=t.japanese_volume, **vol)
+            japanese_volume.classes("w-40").tooltip("Japanese volume (1 = as made)")
+            english_volume = ui.number("English volume", value=t.english_volume, **vol)
+            english_volume.classes("w-40").tooltip("English volume (1 = as made)")
             pause = ui.number(
                 "Pause between Japanese and English (s)",
                 value=t.pause_seconds,

@@ -94,6 +94,27 @@ class Tts:
         return path
 
 
+def with_gain(path: Path, gain: float) -> Path:
+    """The clip at path made gain times louder, as a cached copy next to it (path itself at
+    gain 1). Samples are clipped at full scale, so a gain above 1 cannot overflow."""
+    if abs(gain - 1.0) < 1e-6:
+        return path
+    import numpy as np
+    import soundfile as sf
+
+    out = path.with_name(f"{path.stem}.gain{gain:.2f}{path.suffix}")
+    if not out.exists():
+        data, rate = sf.read(str(path), dtype="float32")
+        tmp = out.with_name(out.name + ".tmp")
+        sf.write(tmp, np.clip(data * gain, -1.0, 1.0), rate, subtype="PCM_16", format="WAV")
+        tmp.replace(out)
+    return out
+
+
+def lang_gain(cfg: TtsConfig, lang: Lang) -> float:
+    return cfg.japanese_volume if lang == "ja" else cfg.english_volume
+
+
 async def _main(lang: Lang, text: str) -> None:
     from announcer.audio.player import SoundPlayer
     from announcer.config import Config

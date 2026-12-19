@@ -1401,3 +1401,20 @@ async def test_talk_with_no_halls_holds_spreken_only(tmp_path):
     kinds = rig.kinds()
     assert [k for k in kinds if k[0] == "tap"] == []
     assert kinds[:2] == [("hold", "SPREKEN"), ("release", "SPREKEN")]
+
+
+async def test_language_volume_plays_a_scaled_copy(tmp_path):
+    cfg = make_cfg()
+    cfg.messages["match_start_ja"] = JA_START
+    cfg.tts.japanese_volume = 0.5
+    rig = make_rig(tmp_path, at(8, 59, 50), cfg)
+    rig.write([match(at(9, 0))])
+    engine = rig.engine()
+    await engine.start()
+    try:
+        await until(lambda: engine.history != [])
+    finally:
+        await engine.stop()
+    ja, en = rig.player.played
+    assert ja.name.endswith(".gain0.50.wav")  # the Japanese at half volume
+    assert ".gain" not in en.name  # English at 1: the clip itself

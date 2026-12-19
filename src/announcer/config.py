@@ -20,6 +20,7 @@ JAPANESE_VOICES = ("jf_alpha",)
 JA_SUFFIX = "_ja"  # message key of a fixed Japanese phrase: match_start -> match_start_ja
 MIN_SPEED, MAX_SPEED = 0.5, 2.0  # Kokoro's speed range
 MAX_PAUSE_S = 5.0
+MIN_VOLUME, MAX_VOLUME = 0.1, 2.0  # per-language loudness; above 1 the speech is clipped if too loud
 # sample values with the same types as planner.render_message, for a trial render
 SAMPLE_RENDER = {
     "time": "09:00",
@@ -83,6 +84,8 @@ class Tts:
     japanese_voice: str = "jf_alpha"
     japanese_speed: float = 1.0
     pause_seconds: float = 0.5
+    english_volume: float = 1.0  # loudness of each language's clips, on top of audio.volume
+    japanese_volume: float = 1.0
 
 
 @dataclass
@@ -173,6 +176,9 @@ def _check_tts(t: Tts) -> None:
     for name in ("english_speed", "japanese_speed"):
         if not MIN_SPEED <= getattr(t, name) <= MAX_SPEED:
             raise ConfigError(f"tts.{name} must be in {MIN_SPEED}..{MAX_SPEED}")
+    for name in ("english_volume", "japanese_volume"):
+        if not MIN_VOLUME <= getattr(t, name) <= MAX_VOLUME:
+            raise ConfigError(f"tts.{name} must be in {MIN_VOLUME}..{MAX_VOLUME}")
     if not 0 <= t.pause_seconds <= MAX_PAUSE_S:
         raise ConfigError(f"tts.pause_seconds must be in 0..{MAX_PAUSE_S:g}")
 
