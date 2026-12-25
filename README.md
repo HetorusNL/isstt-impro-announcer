@@ -4,7 +4,7 @@ Presses buttons on the PA paging desk with servos and plays Kokoro TTS (Japanese
 
 ## First run
 
-Needs [uv](https://docs.astral.sh/uv/), PortAudio for playback, and for the firmware PlatformIO (`uv tool install platformio`).
+Needs [uv](https://docs.astral.sh/uv/), and for the firmware PlatformIO (`uv tool install platformio`). Sound plays with the best tool the machine has, logged at startup as `audio: playing with ...`: `pw-play` on PipeWire, else `paplay` on PulseAudio, else PortAudio through `sounddevice` (any other system, also Windows and macOS; install PortAudio then). The outputs for Settings → Audio output come from `pactl`, else `pw-dump`, else PortAudio's device list. With PortAudio, a device plugged in after the start shows up only after a restart.
 
 ```sh
 uv sync

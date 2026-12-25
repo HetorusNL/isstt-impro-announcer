@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING
 
 from nicegui import app, ui
 
-from announcer.audio.player import SoundPlayer, list_outputs
+from announcer.audio.player import (
+    BACKEND_LABELS,
+    SoundPlayer,
+    audio_backend,
+    list_outputs,
+)
 from announcer.audio.tts import lang_gain
 from announcer.config import (
     ENGLISH_VOICES,
@@ -644,6 +649,7 @@ def _pages(rt: Runtime, engine: Engine, cal: view.Calibrator) -> None:
             "Every sound the announcer makes plays here, the previews too. The rest of the "
             "laptop keeps its own default output. Save to apply."
         ).classes("text-sm")
+        ui.label(f"Playing with: {BACKEND_LABELS[audio_backend()]}").classes("text-sm")
         ui.label("Halls to announce in").classes("text-xl font-bold")
         halls = _hall_boxes(cfg, cfg.announce.halls)
         poll = ui.number("poll interval (s)", value=cfg.schedule.poll_seconds, min=10, step=10)

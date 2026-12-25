@@ -5,7 +5,15 @@ import json
 
 import pytest
 
-from announcer.audio.player import SoundPlayer, node_for, parse_sinks
+from announcer.audio.player import (
+    SoundPlayer,
+    audio_backend,
+    list_outputs,
+    node_for,
+    parse_pw_dump,
+    parse_sinks,
+    pipewire_sinks,
+)
 
 PACTL = json.dumps(
     [
@@ -114,3 +122,115 @@ def test_lang_gain_picks_the_language():
 
     t = Tts(english_volume=0.8, japanese_volume=1.3)
     assert (lang_gain(t, "en"), lang_gain(t, "ja")) == (0.8, 1.3)
+
+
+# other machines: no PipeWire, or not even PulseAudio
+
+PW_DUMP = json.dumps(
+    [
+        {"type": "PipeWire:Interface:Core", "info": {}},
+        {
+            "type": "PipeWire:Interface:Node",
+            "info": {
+                "props": {
+                    "media.class": "Audio/Sink",
+                    "node.name": "usb.out",
+                    "node.description": "USB Out",
+                }
+            },
+        },
+        {
+            "type": "PipeWire:Interface:Node",
+            "info": {"props": {"media.class": "Audio/Source", "node.name": "mic"}},
+        },
+    ]
+)
+
+
+def test_parse_pw_dump_keeps_audio_outputs():
+    assert parse_pw_dump(PW_DUMP) == [("usb.out", "USB Out")]
+
+
+def _which(*present: str):
+    return lambda tool: f"/usr/bin/{tool}" if tool in present else None
+
+
+def test_audio_backend_best_available(monkeypatch):
+    for present, expected in [
+        (("pw-play", "paplay"), "pw-play"),
+        (("paplay",), "paplay"),
+        ((), "sounddevice"),
+    ]:
+        monkeypatch.setattr("announcer.audio.player.shutil.which", _which(*present))
+        assert audio_backend() == expected
+
+
+def test_sinks_from_pw_dump_without_pactl(monkeypatch):
+    monkeypatch.setattr("announcer.audio.player.shutil.which", _which("pw-dump"))
+    monkeypatch.setattr("announcer.audio.player._run", lambda cmd: PW_DUMP)
+    assert pipewire_sinks() == [("usb.out", "USB Out")]
+
+
+def test_no_sound_server_tools_means_no_sinks(monkeypatch):
+    monkeypatch.setattr("announcer.audio.player.shutil.which", _which())
+    assert pipewire_sinks() is None
+
+
+async def test_paplay_routes_by_sink_name(monkeypatch, tmp_path):
+    calls: list[list[str]] = []
+
+    async def exec_(*cmd: str, **_: object) -> FakeProc:
+        calls.append(list(cmd))
+        return FakeProc(False)
+
+    monkeypatch.setattr("announcer.audio.player.shutil.which", _which("paplay", "pactl"))
+    monkeypatch.setattr("announcer.audio.player.asyncio.create_subprocess_exec", exec_)
+    monkeypatch.setattr("announcer.audio.player.pipewire_sinks", lambda: parse_sinks(PACTL))
+    await SoundPlayer("USB-C Audio Analog Stereo", 0.5).play(tmp_path / "a.wav")
+    assert calls[0][:3] == [
+        "paplay",
+        "--volume=32768",
+        "--device=alsa_output.usb-TTGK_USB-C_Audio-00.analog-stereo",
+    ]
+
+
+class FakeSd:
+    def __init__(self) -> None:
+        self.devices = [
+            {"name": "Built-in Mic", "max_output_channels": 0},
+            {"name": "Speakers", "max_output_channels": 2},
+            {"name": "USB Audio", "max_output_channels": 2},
+        ]
+        self.played_on: list[object] = []
+
+    def query_devices(self):
+        return self.devices
+
+    def play(self, data, rate, device=None):
+        self.played_on.append(device)
+
+    def wait(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+async def test_sounddevice_fallback_routes_by_device_name(monkeypatch, tmp_path):
+    import sys
+
+    import numpy as np
+    import soundfile as sf
+
+    sd = FakeSd()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    monkeypatch.setattr("announcer.audio.player.shutil.which", _which())
+    clip = tmp_path / "a.wav"
+    sf.write(clip, np.zeros(100, dtype="float32"), 24000)
+    assert list_outputs() == ["Speakers", "USB Audio"]
+    player = SoundPlayer("USB Audio", 1.0)
+    await player.play(clip)
+    gone = SoundPlayer("Unplugged", 1.0)
+    await gone.play(clip)
+    assert sd.played_on == [2, None]
+    assert player.missing is None and gone.missing == "Unplugged"

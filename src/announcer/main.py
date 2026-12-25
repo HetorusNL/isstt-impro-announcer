@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from announcer import config
-from announcer.audio.player import MockPlayer, Player, SoundPlayer
+from announcer.audio.player import MockPlayer, Player, SoundPlayer, audio_backend
 from announcer.audio.tts import Tts
 from announcer.clock import Clock, RealClock, SimClock
 from announcer.config import Config, ConfigError, ConfigGuard
@@ -130,6 +130,7 @@ def build_runtime(args: argparse.Namespace) -> Runtime:
         player = MockPlayer(clock)  # audio cannot play faster than real time
     else:
         player = SoundPlayer(cfg.audio.device, cfg.audio.volume)
+        log.info("audio: playing with %s", audio_backend())
     return Runtime(
         cfg=cfg,
         cfg_path=Path(args.config),
